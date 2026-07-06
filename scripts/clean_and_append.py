@@ -41,17 +41,20 @@ def load_classification():
 
 def load_last_known_prices():
     """Load the most recent close price per symbol from the existing panel,
-    to detect phantom days and corporate-action jumps."""
+    to detect phantom days and corporate-action jumps. Also tracks the most
+    recent date on file per symbol, to distinguish 'we already have this date'
+    (just a re-fetch, not a real event) from 'genuine non-trading repeat'."""
     last_close = {}
+    last_date = {}
     if not os.path.exists(PANEL_PATH):
-        return last_close
+        return last_close, last_date
     with open(PANEL_PATH, newline="") as f:
         reader = csv.DictReader(f)
         for row in reader:
             sym = row["symbol"]
-            # keep overwriting - last row read per symbol (file is sorted by symbol,date) wins
             last_close[sym] = row
-    return last_close
+            last_date[sym] = row["date"]
+    return last_close, last_date
 
 
 def main():
@@ -66,12 +69,13 @@ def main():
     today = payload["date"]
     rows = payload["rows"]
     classification = load_classification()
-    last_known = load_last_known_prices()
+    last_known, last_date = load_last_known_prices()
 
     new_panel_rows = []
     new_symbols = []
     corp_action_flags = []
     phantom_count = 0
+    already_present_count = 0
 
     today_dt = datetime.strptime(today, "%Y-%m-%d")
     circuit_threshold = CIRCUIT_PRE if today_dt < CIRCUIT_CHANGE_DATE else CIRCUIT_POST
@@ -84,6 +88,12 @@ def main():
         if sym not in classification:
             new_symbols.append(sym)
             classification[sym] = {"symbol": sym, "category": "ordinary_equity", "include_in_universe": "True"}
+
+        # 1b. Already-have-this-date check - a re-fetch of a date we already hold,
+        # not a genuine new trading day or a non-trading phantom repeat.
+        if last_date.get(sym) == today:
+            already_present_count += 1
+            continue
 
         prev = last_known.get(sym)
 
@@ -158,6 +168,7 @@ def main():
 
     print(f"Date: {today}")
     print(f"Rows appended: {len(new_panel_rows)}")
+    print(f"Already up to date (date already on file) skipped: {already_present_count}")
     print(f"Phantom (non-trading) days skipped: {phantom_count}")
     print(f"New symbols auto-onboarded: {len(new_symbols)} -> {new_symbols}")
     print(f"Corporate-action flags raised: {len(corp_action_flags)} -> {[f['symbol'] for f in corp_action_flags]}")

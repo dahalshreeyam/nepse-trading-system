@@ -38,6 +38,9 @@ jobs:
       - name: Clean and append to database
         run: python scripts/clean_and_append.py
 
+      - name: Run indicator engine and screener
+        run: python scripts/screener.py
+
       - name: Commit updated data back to repo
         run: |
           git config user.name "nepse-bot"

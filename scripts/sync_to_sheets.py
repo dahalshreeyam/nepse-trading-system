@@ -39,9 +39,34 @@ def get_or_create_worksheet(sh, title, headers):
     return ws
 
 
+def apply_checkbox_validation(sh, ws, col_index, num_rows=500):
+    """Apply real checkbox formatting (not just text 'True'/'False') to a column.
+    Idempotent - safe to call every run."""
+    sh.batch_update({
+        "requests": [{
+            "setDataValidation": {
+                "range": {
+                    "sheetId": ws.id,
+                    "startRowIndex": 1,  # skip header row
+                    "endRowIndex": num_rows,
+                    "startColumnIndex": col_index,
+                    "endColumnIndex": col_index + 1,
+                },
+                "rule": {
+                    "condition": {"type": "BOOLEAN"},
+                    "strict": True,
+                    "showCustomUi": True,
+                },
+            }
+        }]
+    })
+
+
 def sync_signals(sh):
-    headers = ["Converted", "Symbol", "Signal Week", "Detected On", "Close", "MRS", "MA30", "Volume", "10wk Avg Vol"]
+    headers = ["Converted", "Symbol", "Signal Week", "Detected On", "Close", "MRS", "MA30", "Volume", "10wk Avg Vol", "Logged"]
     ws = get_or_create_worksheet(sh, "Signals", headers)
+    apply_checkbox_validation(sh, ws, col_index=0)  # "Converted" is column A
+    apply_checkbox_validation(sh, ws, col_index=9)  # "Logged" is column J
 
     if not os.path.exists(SIGNALS_PATH):
         print("No signals file found - skipping signals sync.")
@@ -62,7 +87,7 @@ def sync_signals(sh):
             continue  # already logged, don't duplicate
         new_rows.append([
             False, row["symbol"], row["week"], row["last_date"],
-            row["close"], row["mrs"], row["ma30"], row["volume"], row["vol_avg10"],
+            row["close"], row["mrs"], row["ma30"], row["volume"], row["vol_avg10"], False,
         ])
 
     if new_rows:
@@ -75,6 +100,7 @@ def sync_signals(sh):
 def sync_exit_alerts(sh):
     headers = ["Symbol", "Entry Price", "Current Close", "MA30", "Hard Stop Level", "Reason", "Acknowledged"]
     ws = get_or_create_worksheet(sh, "Exit Alerts", headers)
+    apply_checkbox_validation(sh, ws, col_index=6)  # "Acknowledged" is column G
 
     if not os.path.exists(EXITS_PATH):
         print("No exit alerts file found - skipping exit alert sync.")

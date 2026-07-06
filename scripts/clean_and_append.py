@@ -178,16 +178,45 @@ def main():
     if os.path.exists(index_path_raw):
         with open(index_path_raw) as f:
             idx = json.load(f)
-        file_exists = os.path.exists(INDEX_PATH)
-        with open(INDEX_PATH, "a", newline="") as f:
-            writer = csv.writer(f)
-            if not file_exists:
-                writer.writerow(["Symbol", "Date", "Open", "High", "Low", "Close", "Percent Change", "Volume", "Turn Over"])
-            # NOTE: field names here are best-effort based on the surajrimal07 API's likely
-            # response shape; verify against the actual response during Phase 2 testing (step 20)
-            writer.writerow(["NEPSE", today, idx.get("open"), idx.get("high"), idx.get("low"),
-                              idx.get("close") or idx.get("value"), idx.get("percentChange", ""), "", ""])
-        print("Index row appended.")
+
+        # The nepse library's getNepseIndex() appears to return a list (likely all
+        # sub-indices: NEPSE, Sensitive, Float, Banking, etc.) rather than a single
+        # dict for just the main index. Find the right entry defensively.
+        nepse_entry = None
+        if isinstance(idx, list):
+            for item in idx:
+                if not isinstance(item, dict):
+                    continue
+                name_field = str(item.get("index") or item.get("indexName") or item.get("name") or "")
+                if name_field.strip().lower() in ("nepse", "nepse index"):
+                    nepse_entry = item
+                    break
+            if nepse_entry is None:
+                print(f"WARNING: could not find a 'NEPSE' entry in the index list. "
+                      f"Raw structure (first item) for debugging: {idx[0] if idx else 'EMPTY LIST'}")
+        elif isinstance(idx, dict):
+            nepse_entry = idx
+        else:
+            print(f"WARNING: unexpected index response type: {type(idx)}. Raw: {idx}")
+
+        if nepse_entry is not None:
+            file_exists = os.path.exists(INDEX_PATH)
+            with open(INDEX_PATH, "a", newline="") as f:
+                writer = csv.writer(f)
+                if not file_exists:
+                    writer.writerow(["Symbol", "Date", "Open", "High", "Low", "Close", "Percent Change", "Volume", "Turn Over"])
+                # Trying common field name variants defensively since exact schema
+                # wasn't confirmed before this first live run.
+                o = nepse_entry.get("open") or nepse_entry.get("indexOpen")
+                h = nepse_entry.get("high") or nepse_entry.get("indexHigh") or nepse_entry.get("high52Week")
+                l = nepse_entry.get("low") or nepse_entry.get("indexLow") or nepse_entry.get("low52Week")
+                cl = nepse_entry.get("close") or nepse_entry.get("currentValue") or nepse_entry.get("value") or nepse_entry.get("index")
+                pct = nepse_entry.get("perChange") or nepse_entry.get("percentChange") or nepse_entry.get("change") or ""
+                writer.writerow(["NEPSE", today, o, h, l, cl, pct, "", ""])
+            print(f"Index row appended. Parsed entry: {nepse_entry}")
+        else:
+            print("WARNING: index data present but NEPSE entry not identified - see raw structure above. "
+                  "No index row appended today; MRS-dependent signals will be skipped for this date.")
     else:
         print("WARNING: no index data fetched today - MRS-dependent signals will be skipped for this date.")
 

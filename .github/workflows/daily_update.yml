@@ -38,6 +38,12 @@ jobs:
       - name: Clean and append to database
         run: python scripts/clean_and_append.py
 
+      - name: Pull open positions from Trade Journal
+        env:
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+        run: python scripts/sync_positions_from_sheet.py
+
       - name: Run indicator engine and screener
         run: python scripts/screener.py
 

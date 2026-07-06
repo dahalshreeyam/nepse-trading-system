@@ -30,6 +30,19 @@ CIRCUIT_PRE = 10.5
 CIRCUIT_POST = 15.5
 
 
+def ensure_trailing_newline(path):
+    """Prevent append-mode corruption: if the file exists and doesn't end with
+    a newline, add one before we append anything further."""
+    if not os.path.exists(path):
+        return
+    with open(path, "rb") as f:
+        f.seek(-1, os.SEEK_END)
+        last_char = f.read(1)
+    if last_char != b"\n":
+        with open(path, "a", newline="") as f:
+            f.write("\n")
+
+
 def load_classification():
     known = {}
     if os.path.exists(CLASSIFICATION_PATH):
@@ -131,6 +144,7 @@ def main():
 
     # Append to main panel CSV
     if new_panel_rows:
+        ensure_trailing_newline(PANEL_PATH)
         file_exists = os.path.exists(PANEL_PATH)
         with open(PANEL_PATH, "a", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=list(new_panel_rows[0].keys()))
@@ -175,7 +189,17 @@ def main():
 
     # --- NEPSE Index ---
     index_path_raw = os.path.join(RAW_DIR, "latest_index.json")
-    if os.path.exists(index_path_raw):
+    index_already_present = False
+    if os.path.exists(INDEX_PATH):
+        with open(INDEX_PATH, newline="") as f:
+            for row in csv.DictReader(f):
+                if row.get("Date") == today:
+                    index_already_present = True
+                    break
+
+    if index_already_present:
+        print(f"Index already has a row for {today} - skipping to avoid duplicate.")
+    elif os.path.exists(index_path_raw):
         with open(index_path_raw) as f:
             idx = json.load(f)
 
@@ -200,17 +224,21 @@ def main():
             print(f"WARNING: unexpected index response type: {type(idx)}. Raw: {idx}")
 
         if nepse_entry is not None:
+            ensure_trailing_newline(INDEX_PATH)
             file_exists = os.path.exists(INDEX_PATH)
             with open(INDEX_PATH, "a", newline="") as f:
                 writer = csv.writer(f)
                 if not file_exists:
                     writer.writerow(["Symbol", "Date", "Open", "High", "Low", "Close", "Percent Change", "Volume", "Turn Over"])
-                # Trying common field name variants defensively since exact schema
-                # wasn't confirmed before this first live run.
-                o = nepse_entry.get("open") or nepse_entry.get("indexOpen")
-                h = nepse_entry.get("high") or nepse_entry.get("indexHigh") or nepse_entry.get("high52Week")
-                l = nepse_entry.get("low") or nepse_entry.get("indexLow") or nepse_entry.get("low52Week")
-                cl = nepse_entry.get("close") or nepse_entry.get("currentValue") or nepse_entry.get("value") or nepse_entry.get("index")
+                # 'close' in this API's response is actually yesterday's settled close
+                # (near-identical to 'previousClose') - 'currentValue' is today's actual
+                # figure, which equals the final close once market hours have ended
+                # (our scheduled run fires well after close, so this is safe to treat
+                # as today's close). Prioritize accordingly.
+                o = nepse_entry.get("open")  # not reliably provided by this endpoint
+                h = nepse_entry.get("high")
+                l = nepse_entry.get("low")
+                cl = nepse_entry.get("currentValue") or nepse_entry.get("close") or nepse_entry.get("value") or nepse_entry.get("index")
                 pct = nepse_entry.get("perChange") or nepse_entry.get("percentChange") or nepse_entry.get("change") or ""
                 writer.writerow(["NEPSE", today, o, h, l, cl, pct, "", ""])
             print(f"Index row appended. Parsed entry: {nepse_entry}")

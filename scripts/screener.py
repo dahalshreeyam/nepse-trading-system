@@ -129,7 +129,9 @@ def main():
                     "ma30": ma30_now, "hard_stop_level": hard_stop,
                     "reason": "stop" if stop_exit and not signal_exit else ("signal" if signal_exit and not stop_exit else "both"),
                 })
-        pd.DataFrame(exits_needed).to_csv(os.path.join(SIGNALS_DIR, "open_position_exits.csv"), index=False)
+        pd.DataFrame(exits_needed, columns=[
+            "symbol", "entry_price", "current_close", "ma30", "hard_stop_level", "reason"
+        ]).to_csv(os.path.join(SIGNALS_DIR, "open_position_exits.csv"), index=False)
         print(f"Open positions needing exit review: {len(exits_needed)}")
     else:
         print("No open_positions.csv found yet (Phase 5 trade journal not wired up) - skipping exit check.")

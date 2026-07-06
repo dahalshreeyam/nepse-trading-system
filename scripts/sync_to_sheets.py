@@ -106,7 +106,12 @@ def sync_exit_alerts(sh):
         print("No exit alerts file found - skipping exit alert sync.")
         return
 
-    df = pd.read_csv(EXITS_PATH)
+    try:
+        df = pd.read_csv(EXITS_PATH)
+    except pd.errors.EmptyDataError:
+        print("Exit alerts file is empty - nothing to sync.")
+        return
+
     if len(df) == 0:
         print("No exit alerts to sync.")
         return

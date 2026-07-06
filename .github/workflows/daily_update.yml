@@ -3,6 +3,10 @@ name: Daily NEPSE Data Update
 permissions:
   contents: write
 
+concurrency:
+  group: nepse-daily-update
+  cancel-in-progress: false
+
 on:
   schedule:
     # 12:15 UTC = 5:59 PM Nepal time (NPT is UTC+5:45) - runs after ShareSansar's

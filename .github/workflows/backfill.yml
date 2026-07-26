@@ -28,6 +28,13 @@ jobs:
       - name: Run backfill script
         run: python scripts/backfill_nepse.py ${{ github.event.inputs.year }}
 
+      - name: Upload debug artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-artifacts
+          path: debug/
+
       - name: Upload CSVs as downloadable artifact
         uses: actions/upload-artifact@v4
         with:

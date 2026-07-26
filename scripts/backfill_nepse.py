@@ -11,11 +11,21 @@ OUTPUT_DIR = "data/nepse_daily_by_symbol"
 
 def get_session_and_token():
     session = requests.Session()
+    session.headers.update({
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    })
     resp = session.get(BASE_URL, timeout=30)
+
+    print(f"DEBUG: status code = {resp.status_code}")
+    print(f"DEBUG: response length = {len(resp.text)}")
+    print(f"DEBUG: contains 'smx_passport'? {'smx_passport' in resp.text}")
+    print(f"DEBUG: first 1000 chars of response:\n{resp.text[:1000]}")
+
     patterns = [
-        r'smx_passport&quot;:&quot;(.*?)&quot;',   # HTML-entity encoded (most likely)
-        r'smx_passport\\":\\"(.*?)\\"',            # backslash-escaped
-        r'"smx_passport":"(.*?)"',                  # plain JSON
+        r'smx_passport&quot;:&quot;(.*?)&quot;',
+        r'smx_passport\\":\\"(.*?)\\"',
+        r'"smx_passport":"(.*?)"',
     ]
     match = None
     for pattern in patterns:

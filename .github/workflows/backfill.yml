@@ -1,0 +1,33 @@
+name: NEPSE Historical Backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      year:
+        description: 'Year to backfill (e.g. 2021)'
+        required: true
+        default: '2021'
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run backfill script
+        run: python scripts/backfill_nepse.py ${{ github.event.inputs.year }}
+
+      - name: Upload CSVs as downloadable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nepse-data-${{ github.event.inputs.year }}
+          path: data/nepse_daily_by_symbol/

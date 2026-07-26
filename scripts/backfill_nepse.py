@@ -12,9 +12,16 @@ OUTPUT_DIR = "data/nepse_daily_by_symbol"
 def get_session_and_token():
     session = requests.Session()
     resp = session.get(BASE_URL, timeout=30)
-    match = re.search(r'smx_passport\\\\":\\\\"(.*?)\\\\"', resp.text)
-    if not match:
-        match = re.search(r'"smx_passport":"(.*?)"', resp.text)
+    patterns = [
+        r'smx_passport&quot;:&quot;(.*?)&quot;',   # HTML-entity encoded (most likely)
+        r'smx_passport\\":\\"(.*?)\\"',            # backslash-escaped
+        r'"smx_passport":"(.*?)"',                  # plain JSON
+    ]
+    match = None
+    for pattern in patterns:
+        match = re.search(pattern, resp.text)
+        if match:
+            break
     if not match:
         raise RuntimeError("Could not find token in page — site structure may have changed.")
     token = match.group(1)

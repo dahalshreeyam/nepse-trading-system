@@ -18,10 +18,8 @@ def get_page_and_token(playwright):
                    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     )
     page = context.new_page()
-    page.goto(BASE_URL, wait_until="networkidle", timeout=60000)
-
-    # Give Cloudflare's JS challenge a few extra seconds if needed
-    page.wait_for_timeout(3000)
+    page.goto(BASE_URL, wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_timeout(8000)  # give Cloudflare's challenge time to resolve
 
     html = page.content()
     print(f"DEBUG: page length = {len(html)}")
@@ -40,9 +38,11 @@ def get_page_and_token(playwright):
             break
 
     if not token:
-        print("DEBUG: first 1500 chars of page:")
-        print(html[:1500])
-        raise RuntimeError("Could not find token in page — site structure may have changed.")
+        os.makedirs("debug", exist_ok=True)
+        page.screenshot(path="debug/failure.png", full_page=True)
+        with open("debug/failure.html", "w") as f:
+            f.write(html)
+        raise RuntimeError("Could not find token in page — see debug/failure.png and debug/failure.html")
 
     return browser, context, page, token
 

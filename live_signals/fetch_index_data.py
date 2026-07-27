@@ -51,7 +51,7 @@ def fetch_nepse_index(timeout=15):
     # Find the "As of <date>" text that immediately precedes the Indices
     # table, so we tag the row with the correct trading session date
     # rather than assuming it's today.
-    as_of_match = re.search(r"As of\s+(\d{4}-\d{2}-\d{2})", html)
+    as_of_match = re.search(r"As of\s*<span[^>]*>\s*(\d{4}-\d{2}-\d{2})\s*</span>", html)
     if not as_of_match:
         raise ValueError(
             "Could not find an 'As of <date>' marker on the page - "

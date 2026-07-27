@@ -11,4 +11,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests pandas lxml
-      - run: python live_signals/fetch_index_data.py
+      - run: python live_signals/combine_daily.py

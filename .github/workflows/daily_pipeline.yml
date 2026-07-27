@@ -2,8 +2,9 @@ name: Daily NEPSE Data Pull
 
 on:
   schedule:
-    - cron: '15 12 * * *'   # 6:00 PM NPT - first attempt
-    - cron: '0 13 * * *'    # 6:45 PM NPT - final attempt (alerts if still failing)
+    - cron: '35 12 * * *'   # ~6:20 PM NPT - first attempt (offset from the old
+                             # workflow's 12:15 UTC trigger to avoid a push race)
+    - cron: '20 13 * * *'   # ~7:05 PM NPT - final attempt (alerts if still failing)
   workflow_dispatch:
     inputs:
       final_attempt:
@@ -27,7 +28,7 @@ jobs:
           # Real 6:45 PM cron run -> final attempt.
           # Manual runs -> whatever the person chose in the dropdown
           # (default false, so daytime testing doesn't falsely alert).
-          FINAL_ATTEMPT: ${{ github.event.schedule == '0 13 * * *' || github.event.inputs.final_attempt == 'true' }}
+          FINAL_ATTEMPT: ${{ github.event.schedule == '20 13 * * *' || github.event.inputs.final_attempt == 'true' }}
         run: python live_signals/combine_daily.py
       - name: Commit fetched data
         # Runs even if the fetch step above failed/exited 1 - so whatever
@@ -39,5 +40,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/raw/
-          git diff --cached --quiet || git commit -m "Daily data pull: $(date -u +%Y-%m-%d)"
-          git push || echo "Nothing to push"
+          git diff --cached --quiet && echo "Nothing to commit" && exit 0
+          git commit -m "Daily data pull: $(date -u +%Y-%m-%d)"
+          git fetch origin main
+          git rebase origin/main
+          git push

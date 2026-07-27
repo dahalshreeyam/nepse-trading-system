@@ -113,13 +113,21 @@ def run():
 
     if index_ok:
         row = index_result
-        write_header = not INDEX_FILE.exists()
-        with open(INDEX_FILE, "a") as f:
-            if write_header:
-                f.write("date,open,high,low,close,point_change,pct_change\n")
-            f.write(f"{row['date']},{row['open']},{row['high']},{row['low']},"
-                    f"{row['close']},{row['point_change']},{row['pct_change']}\n")
-        print(f"  appended index row for {row['date']} to {INDEX_FILE}")
+        already_present = False
+        if INDEX_FILE.exists():
+            existing = pd.read_csv(INDEX_FILE)
+            already_present = str(row["date"]) in existing["date"].astype(str).values
+
+        if already_present:
+            print(f"  index row for {row['date']} already present in {INDEX_FILE} - skipping duplicate write")
+        else:
+            write_header = not INDEX_FILE.exists()
+            with open(INDEX_FILE, "a") as f:
+                if write_header:
+                    f.write("date,open,high,low,close,point_change,pct_change\n")
+                f.write(f"{row['date']},{row['open']},{row['high']},{row['low']},"
+                        f"{row['close']},{row['point_change']},{row['pct_change']}\n")
+            print(f"  appended index row for {row['date']} to {INDEX_FILE}")
 
     # --- Status summary ---
     overall_ok = stock_ok and index_ok

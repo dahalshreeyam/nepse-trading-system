@@ -1,6 +1,6 @@
-run_time_utc: 2026-07-27T18:13:38.794063+00:00
-target_date_npt: 2026-07-27
-attempt: first
-stock_fetch: OK
+run_time_utc: 2026-07-27T18:51:22.758986+00:00
+target_date_npt: 2026-07-28
+attempt: final
+stock_fetch: FAILED
 index_fetch: OK
-overall: OK
+overall: NEEDS ATTENTION

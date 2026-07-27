@@ -67,22 +67,55 @@ def try_once(fetch_fn, label, *args):
     return None, False, f"{label}: unexpected result"
 
 
-def filter_stock_data(df):
+CLASSIFICATION_FILE = Path("config/instrument_classification.csv")
+
+
+def load_universe():
     """
-    Drops rows with zero/blank Close or zero Volume - these represent
-    suspended/halted or debt instruments for the day, not real zero prices.
-    Returns (clean_df, dropped_symbols: list).
+    Loads the authoritative ordinary-equity universe (291 symbols as of the
+    original backtest cleanup work). This replaces guessing universe
+    membership from same-day zero-volume behavior, which was found to
+    incorrectly exclude ~48 real equities that simply had no trades on a
+    given test day.
     """
+    if not CLASSIFICATION_FILE.exists():
+        raise FileNotFoundError(
+            f"{CLASSIFICATION_FILE} not found - this is required for correct "
+            f"universe filtering, not optional."
+        )
+    df = pd.read_csv(CLASSIFICATION_FILE)
+    included = set(df[df["include_in_universe"] == True]["symbol"])
+    return included
+
+
+def filter_stock_data(df, universe):
+    """
+    Two separate filters, not one:
+    1. Universe membership (permanent) - keep only symbols in the real,
+       pre-validated ordinary-equity universe. This is a classification
+       decision, not a data-quality one.
+    2. Same-day liquidity flag - within that universe, a zero/blank close
+       or zero volume for THIS day means no trade happened (halt, thin
+       liquidity, etc.) - flagged so it doesn't corrupt that day's
+       SMA/RS/breadth math, but the symbol stays in the universe for
+       future days.
+    Returns (clean_df, excluded_not_in_universe: list, flagged_no_trade: list).
+    """
+    df = df.copy()
     before = set(df["Symbol"])
 
-    df = df.copy()
-    df["Close"] = pd.to_numeric(df["Close"], errors="coerce")
-    df["Vol"] = pd.to_numeric(df["Vol"].astype(str).str.replace(",", ""), errors="coerce")
+    in_universe = df[df["Symbol"].isin(universe)]
+    excluded = sorted(before - set(in_universe["Symbol"]))
 
-    clean = df[(df["Close"].notna()) & (df["Close"] > 0) & (df["Vol"].notna()) & (df["Vol"] > 0)]
+    in_universe = in_universe.copy()
+    in_universe["Close"] = pd.to_numeric(in_universe["Close"], errors="coerce")
+    in_universe["Vol"] = pd.to_numeric(in_universe["Vol"].astype(str).str.replace(",", ""), errors="coerce")
 
-    dropped = sorted(before - set(clean["Symbol"]))
-    return clean, dropped
+    no_trade_mask = in_universe["Close"].isna() | (in_universe["Close"] <= 0) | in_universe["Vol"].isna() | (in_universe["Vol"] <= 0)
+    flagged = sorted(in_universe[no_trade_mask]["Symbol"])
+    clean = in_universe[~no_trade_mask]
+
+    return clean, excluded, flagged
 
 
 def run():
@@ -99,13 +132,14 @@ def run():
 
     stock_dropped = []
     if stock_ok:
-        stock_df, stock_dropped = filter_stock_data(stock_df)
+        universe = load_universe()
+        stock_df, excluded, flagged = filter_stock_data(stock_df, universe)
         out_path = STOCKS_DIR / f"{today}.csv"
         stock_df.to_csv(out_path, index=False)
-        print(f"  wrote {len(stock_df)} rows to {out_path} "
-              f"({len(stock_dropped)} symbols dropped: zero close/volume)")
-        if stock_dropped:
-            print(f"  dropped symbols: {stock_dropped}")
+        print(f"  wrote {len(stock_df)} rows to {out_path}")
+        print(f"  ({len(excluded)} symbols not in ordinary-equity universe, excluded)")
+        if flagged:
+            print(f"  ({len(flagged)} in-universe symbols had no trade today, flagged/skipped: {flagged})")
 
     # --- Index data ---
     index_result, index_ok, index_msg = try_once(fetch_nepse_index, "index")

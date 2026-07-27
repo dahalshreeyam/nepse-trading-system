@@ -2,7 +2,7 @@ symbol,category,include_in_universe
 ACLBSL,ordinary_equity,True
 ACLBSLP,preference_or_promoter,False
 ADBL,ordinary_equity,True
-ADBLB,ordinary_equity,True
+ADBLB,debenture,False
 ADBLB86,excluded_uncertain,False
 ADBLD83,debenture,False
 AHL,ordinary_equity,True
@@ -74,6 +74,7 @@ EBLD85,debenture,False
 EBLD86,debenture,False
 EBLD91,debenture,False
 EBLEB89,excluded_uncertain,False
+ECL,ordinary_equity,True
 EDBL,ordinary_equity,True
 EDBLPO,preference_or_promoter,False
 EHPL,ordinary_equity,True
@@ -407,7 +408,7 @@ SBLD84,debenture,False
 SBLD89,debenture,False
 SBLPO,preference_or_promoter,False
 SCB,ordinary_equity,True
-SCBD,ordinary_equity,True
+SCBD,debenture,False
 SDBD87,debenture,False
 SDLBSL,ordinary_equity,True
 SEF,mutual_fund,False
@@ -421,7 +422,7 @@ SGIC,ordinary_equity,True
 SGICP,preference_or_promoter,False
 SHEL,ordinary_equity,True
 SHINE,ordinary_equity,True
-SHINED,ordinary_equity,True
+SHINED,debenture,False
 SHINEP,preference_or_promoter,False
 SHIVM,ordinary_equity,True
 SHL,ordinary_equity,True

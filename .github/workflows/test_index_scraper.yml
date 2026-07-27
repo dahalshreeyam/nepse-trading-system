@@ -4,7 +4,12 @@ on:
   schedule:
     - cron: '15 12 * * *'   # 6:00 PM NPT - first attempt
     - cron: '0 13 * * *'    # 6:45 PM NPT - final attempt (alerts if still failing)
-  workflow_dispatch:         # manual "Run workflow" button, for testing
+  workflow_dispatch:
+    inputs:
+      final_attempt:
+        description: 'Treat this manual run as the final attempt (alerts on failure)?'
+        type: boolean
+        default: false
 
 jobs:
   pull:
@@ -17,8 +22,8 @@ jobs:
       - run: pip install requests pandas lxml
       - name: Run daily pull
         env:
-          # 6:45 PM cron run OR any manual test run counts as the "final"
-          # attempt (i.e. failures here actually alert). The 6:00 PM run
-          # is treated as a first-pass check that doesn't alarm on its own.
-          FINAL_ATTEMPT: ${{ github.event.schedule == '0 13 * * *' || github.event_name == 'workflow_dispatch' }}
+          # Real 6:45 PM cron run -> final attempt.
+          # Manual runs -> whatever the person chose in the dropdown
+          # (default false, so daytime testing doesn't falsely alert).
+          FINAL_ATTEMPT: ${{ github.event.schedule == '0 13 * * *' || github.event.inputs.final_attempt == 'true' }}
         run: python live_signals/combine_daily.py

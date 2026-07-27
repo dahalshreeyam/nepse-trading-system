@@ -14,6 +14,8 @@ on:
 jobs:
   pull:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # needed to commit the fetched data back to the repo
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,3 +29,15 @@ jobs:
           # (default false, so daytime testing doesn't falsely alert).
           FINAL_ATTEMPT: ${{ github.event.schedule == '0 13 * * *' || github.event.inputs.final_attempt == 'true' }}
         run: python live_signals/combine_daily.py
+      - name: Commit fetched data
+        # Runs even if the fetch step above failed/exited 1 - so whatever
+        # partial data DID succeed (e.g. index worked, stocks didn't) still
+        # gets saved. The job's overall pass/fail status (and therefore the
+        # alert email) is unaffected by this step succeeding.
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/raw/
+          git diff --cached --quiet || git commit -m "Daily data pull: $(date -u +%Y-%m-%d)"
+          git push || echo "Nothing to push"

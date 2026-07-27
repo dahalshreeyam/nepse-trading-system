@@ -1,9 +1,13 @@
-name: Test Index Scraper
+name: Daily NEPSE Data Pull
+
 on:
-  workflow_dispatch:
+  schedule:
+    - cron: '15 12 * * *'   # 6:00 PM NPT - first attempt
+    - cron: '0 13 * * *'    # 6:45 PM NPT - final attempt (alerts if still failing)
+  workflow_dispatch:         # manual "Run workflow" button, for testing
 
 jobs:
-  test:
+  pull:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -11,4 +15,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests pandas lxml
-      - run: python live_signals/combine_daily.py
+      - name: Run daily pull
+        env:
+          # 6:45 PM cron run OR any manual test run counts as the "final"
+          # attempt (i.e. failures here actually alert). The 6:00 PM run
+          # is treated as a first-pass check that doesn't alarm on its own.
+          FINAL_ATTEMPT: ${{ github.event.schedule == '0 13 * * *' || github.event_name == 'workflow_dispatch' }}
+        run: python live_signals/combine_daily.py

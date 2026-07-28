@@ -1,7 +1,12 @@
 name: Backfill Historical Stock Data
 
 on:
-  workflow_dispatch: {}   # manual only - this is a one-off/occasional job, not a schedule
+  workflow_dispatch:
+    inputs:
+      force_rebackfill:
+        description: 'Overwrite already-existing files too? (needed after a filtering logic fix)'
+        type: boolean
+        default: false
 
 jobs:
   backfill:
@@ -15,6 +20,8 @@ jobs:
           python-version: '3.12'
       - run: pip install requests pandas lxml
       - name: Run historical backfill
+        env:
+          FORCE_REBACKFILL: ${{ github.event.inputs.force_rebackfill }}
         run: python live_signals/backfill_historical.py
       - name: Commit backfilled data
         run: |

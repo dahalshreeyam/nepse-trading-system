@@ -55,11 +55,21 @@ def parse_source_filename(fname):
         return None
 
 
+import os
+
+FORCE = os.environ.get("FORCE_REBACKFILL", "false").lower() == "true"
+
+
 def run(min_date=None):
     """
     min_date: optional date object - if given, skip any source file older
     than this (e.g. to only pull the ~60-65 week warm-up window instead of
     the full ~2.4 year archive). Default None = pull everything available.
+
+    FORCE_REBACKFILL env var: if "true", re-processes and overwrites files
+    that already exist in data/raw/stocks/ instead of skipping them. Needed
+    when the filtering logic itself changes (e.g. a bug fix) and already-
+    committed output needs regenerating, not just new dates appended.
     """
     STOCKS_DIR.mkdir(parents=True, exist_ok=True)
     universe = load_universe()
@@ -84,7 +94,7 @@ def run(min_date=None):
             continue
 
         out_path = STOCKS_DIR / f"{file_date}.csv"
-        if out_path.exists():
+        if out_path.exists() and not FORCE:
             skipped_existing += 1
             continue
 

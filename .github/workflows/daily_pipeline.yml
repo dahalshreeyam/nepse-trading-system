@@ -2,9 +2,15 @@ name: Daily NEPSE Data Pull
 
 on:
   schedule:
-    - cron: '35 12 * * *'   # ~6:20 PM NPT - first attempt (offset from the old
-                             # workflow's 12:15 UTC trigger to avoid a push race)
-    - cron: '20 13 * * *'   # ~7:05 PM NPT - final attempt (alerts if still failing)
+    - cron: '15 12 * * *'   # ~6:00 PM NPT - first attempt
+    - cron: '0 17 * * *'    # ~10:45 PM NPT - final attempt (alerts if still failing)
+                             # Widened from the original 45-min gap after confirming
+                             # GitHub's scheduler can delay runs by 1-5+ hours in
+                             # practice (checked against the source ShareSansarScraper
+                             # repo's 2+ year commit history: consistently 1-3hrs late
+                             # even for a long-stable schedule). A ~5hr gap absorbs
+                             # that variance so the two runs stay meaningfully ordered
+                             # instead of arriving out of sequence or nearly at once.
   workflow_dispatch:
     inputs:
       final_attempt:
@@ -25,10 +31,10 @@ jobs:
       - run: pip install requests pandas lxml
       - name: Run daily pull
         env:
-          # Real 6:45 PM cron run -> final attempt.
+          # Real ~10:45 PM cron run -> final attempt.
           # Manual runs -> whatever the person chose in the dropdown
           # (default false, so daytime testing doesn't falsely alert).
-          FINAL_ATTEMPT: ${{ github.event.schedule == '20 13 * * *' || github.event.inputs.final_attempt == 'true' }}
+          FINAL_ATTEMPT: ${{ github.event.schedule == '0 17 * * *' || github.event.inputs.final_attempt == 'true' }}
         run: python live_signals/combine_daily.py
       - name: Commit fetched data
         # Runs even if the fetch step above failed/exited 1 - so whatever

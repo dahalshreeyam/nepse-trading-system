@@ -24,8 +24,27 @@ RAW_BASE = "https://raw.githubusercontent.com/OmitNomis/ShareSansarScraper/maste
 
 
 def npt_today() -> datetime.date:
-    """Today's date in Nepal Standard Time, regardless of runner's local TZ."""
-    return datetime.now(NPT).date()
+    """
+    Effective 'trading day' in Nepal Standard Time, regardless of runner's
+    local TZ.
+
+    If it's currently before noon NPT, this is treated as still checking
+    the PREVIOUS calendar day. Our scheduled runs only ever target 6:00 PM
+    and 10:45 PM NPT - GitHub Actions' scheduler has been confirmed to
+    delay runs by several hours (sometimes 5+), which can push a run past
+    midnight NPT. Without this adjustment, a heavily-delayed "final
+    attempt" run would compute "today" as the actual next calendar day,
+    check for data that can't possibly exist yet (that day's session
+    hasn't happened), and fire a false failure alert - even though the
+    prior day's data was already fetched successfully. A noon cutoff
+    gives generous buffer for any realistic delay while still being safe:
+    any run landing between midnight and noon is essentially certain to
+    be a delayed evening check, never a legitimate new day's check.
+    """
+    now = datetime.now(NPT)
+    if now.hour < 12:
+        return (now - timedelta(days=1)).date()
+    return now.date()
 
 
 def fetch_stock_csv(target_date=None, timeout=15):

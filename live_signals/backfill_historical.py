@@ -30,42 +30,7 @@ from pathlib import Path
 from datetime import datetime
 import pandas as pd
 
-from combine_daily import load_universe, filter_stock_data, STOCKS_DIR
-
-DUPLICATE_MATCH_THRESHOLD = 0.99  # confirmed clean bimodal split: real trading
-                                    # days show ~0% day-over-day identical match,
-                                    # stale carry-forward duplicates show ~100% -
-                                    # nothing in between, so this threshold is safe
-
-
-def _with_clean_cols(df):
-    df = df.copy()
-    df["Symbol"] = df["Symbol"].astype(str).str.strip()
-    df["Close_clean"] = pd.to_numeric(df["Close"].astype(str).str.replace(",", ""), errors="coerce")
-    df["Vol_clean"] = pd.to_numeric(df["Vol"].astype(str).str.replace(",", ""), errors="coerce")
-    return df
-
-
-def is_stale_duplicate(cur_df, prev_df):
-    """
-    Compares today's raw data against the previous trading day's raw data.
-    Pre-June-29-2026 (before the source repo's own dedup fix), the scraper
-    saved a file every day regardless of whether NEPSE was actually open -
-    on closed days it just re-saved the last session's data verbatim. This
-    detects and flags those so they don't get treated as real trading days
-    downstream (which would corrupt volume averages, SMA, and week
-    boundaries in the indicator engine).
-    """
-    if prev_df is None:
-        return False
-    cur = _with_clean_cols(cur_df).set_index("Symbol")[["Close_clean", "Vol_clean"]]
-    prev = _with_clean_cols(prev_df).set_index("Symbol")[["Close_clean", "Vol_clean"]]
-    common = cur.index.intersection(prev.index)
-    if len(common) == 0:
-        return False
-    match = (cur.loc[common, "Close_clean"] == prev.loc[common, "Close_clean"]) & \
-            (cur.loc[common, "Vol_clean"] == prev.loc[common, "Vol_clean"])
-    return match.mean() >= DUPLICATE_MATCH_THRESHOLD
+from combine_daily import load_universe, filter_stock_data, STOCKS_DIR, is_stale_duplicate
 
 SOURCE_REPO_URL = "https://github.com/OmitNomis/ShareSansarScraper.git"
 SOURCE_CLONE_DIR = Path("_ssscraper_clone")

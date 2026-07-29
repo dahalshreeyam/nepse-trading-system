@@ -30,7 +30,7 @@ suspended/halted or debt instruments for the day, not a real Rs 0 close.
 import os
 import sys
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import pandas as pd
 
 from fetch_stock_data import fetch_stock_csv, npt_today
@@ -68,6 +68,58 @@ def try_once(fetch_fn, label, *args):
 
 
 CLASSIFICATION_FILE = Path("config/instrument_classification.csv")
+
+DUPLICATE_MATCH_THRESHOLD = 0.99  # confirmed clean bimodal split via the historical
+                                    # archive check: genuine trading days show ~0%
+                                    # day-over-day identical match, stale carry-
+                                    # forward duplicates show ~100% - nothing in
+                                    # between, so this threshold is safe and exact
+
+
+def _with_clean_cols(df):
+    df = df.copy()
+    df["Symbol"] = df["Symbol"].astype(str).str.strip()
+    df["Close_clean"] = pd.to_numeric(df["Close"].astype(str).str.replace(",", ""), errors="coerce")
+    df["Vol_clean"] = pd.to_numeric(df["Vol"].astype(str).str.replace(",", ""), errors="coerce")
+    return df
+
+
+def is_stale_duplicate(cur_df, prev_df):
+    """
+    Compares a day's raw data against the previous trading day's raw data.
+    Catches the case where the upstream source re-shows the last session's
+    data verbatim on a day NEPSE is actually closed (confirmed historical
+    behavior pre-June-29-2026, before the upstream scraper's own dedup fix).
+    Used both by the historical backfill AND the live daily pull - the live
+    pull currently benefits from upstream's own fix, but this gives us
+    independent protection in case that fix ever regresses or misses an
+    edge case, rather than relying entirely on a third party.
+    """
+    if prev_df is None:
+        return False
+    cur = _with_clean_cols(cur_df).set_index("Symbol")[["Close_clean", "Vol_clean"]]
+    prev = _with_clean_cols(prev_df).set_index("Symbol")[["Close_clean", "Vol_clean"]]
+    common = cur.index.intersection(prev.index)
+    if len(common) == 0:
+        return False
+    match = (cur.loc[common, "Close_clean"] == prev.loc[common, "Close_clean"]) & \
+            (cur.loc[common, "Vol_clean"] == prev.loc[common, "Vol_clean"])
+    return match.mean() >= DUPLICATE_MATCH_THRESHOLD
+
+
+def get_most_recent_raw(before_date, lookback_days=10):
+    """
+    Fetches the most recent available raw stock CSV strictly before
+    before_date, trying up to lookback_days calendar days back. Used as
+    the comparison baseline for the stale-duplicate check on the live
+    daily pull.
+    """
+    for i in range(1, lookback_days + 1):
+        candidate_date = before_date - timedelta(days=i)
+        df, status = fetch_stock_csv(candidate_date)
+        if status == "ok":
+            return df
+    return None
 
 
 def load_universe():
@@ -128,18 +180,27 @@ def run():
 
     # --- Stock data ---
     stock_df, stock_ok, stock_msg = try_once(fetch_stock_csv, "stocks", today)
-    messages.append(stock_msg)
 
     stock_dropped = []
     if stock_ok:
-        universe = load_universe()
-        stock_df, excluded, flagged = filter_stock_data(stock_df, universe)
-        out_path = STOCKS_DIR / f"{today}.csv"
-        stock_df.to_csv(out_path, index=False)
-        print(f"  wrote {len(stock_df)} rows to {out_path}")
-        print(f"  ({len(excluded)} symbols not in ordinary-equity universe, excluded)")
-        if flagged:
-            print(f"  ({len(flagged)} in-universe symbols had no trade today, flagged/skipped: {flagged})")
+        if is_stale_duplicate(stock_df, get_most_recent_raw(today)):
+            print(f"  stocks: fetched data for {today} is a stale carry-forward "
+                  f"duplicate of a prior session (independent check, separate "
+                  f"from upstream's own dedup) - treating as market-closed, "
+                  f"not writing a file")
+            stock_ok = False
+            stock_msg = "stocks: not available (stale duplicate detected)"
+        else:
+            universe = load_universe()
+            stock_df, excluded, flagged = filter_stock_data(stock_df, universe)
+            out_path = STOCKS_DIR / f"{today}.csv"
+            stock_df.to_csv(out_path, index=False)
+            print(f"  wrote {len(stock_df)} rows to {out_path}")
+            print(f"  ({len(excluded)} symbols not in ordinary-equity universe, excluded)")
+            if flagged:
+                print(f"  ({len(flagged)} in-universe symbols had no trade today, flagged/skipped: {flagged})")
+
+    messages.append(stock_msg)
 
     # --- Index data ---
     index_result, index_ok, index_msg = try_once(fetch_nepse_index, "index")

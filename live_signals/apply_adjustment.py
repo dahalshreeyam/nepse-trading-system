@@ -86,7 +86,7 @@ def adjust_day(df, day_date, anchors):
     df = df.copy()
     factors = df["Symbol"].apply(lambda s: get_factor(s, day_date, anchors))
     for col in PRICE_COLS:
-        df[col] = pd.to_numeric(df[col], errors="coerce") * factors
+        df[col] = pd.to_numeric(df[col].astype(str).str.replace(",", ""), errors="coerce") * factors
     return df
 
 

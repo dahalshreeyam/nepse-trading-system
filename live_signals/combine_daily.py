@@ -160,6 +160,9 @@ def filter_stock_data(df, universe):
     excluded = sorted(before - set(in_universe["Symbol"]))
 
     in_universe = in_universe.copy()
+    in_universe["Open"] = pd.to_numeric(in_universe["Open"].astype(str).str.replace(",", ""), errors="coerce")
+    in_universe["High"] = pd.to_numeric(in_universe["High"].astype(str).str.replace(",", ""), errors="coerce")
+    in_universe["Low"] = pd.to_numeric(in_universe["Low"].astype(str).str.replace(",", ""), errors="coerce")
     in_universe["Close"] = pd.to_numeric(in_universe["Close"].astype(str).str.replace(",", ""), errors="coerce")
     in_universe["Vol"] = pd.to_numeric(in_universe["Vol"].astype(str).str.replace(",", ""), errors="coerce")
 

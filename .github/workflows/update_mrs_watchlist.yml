@@ -1,0 +1,25 @@
+name: Update MRS Crossover Watchlist
+
+on:
+  workflow_dispatch: {}   # manual for now - can fold into the daily pipeline later
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas gspread google-auth
+      - name: Build weekly panels
+        run: python live_signals/build_weekly_panel.py
+      - name: Compute indicators
+        run: python live_signals/compute_indicators.py
+      - name: Compute MRS watchlist
+        run: python live_signals/compute_mrs_watchlist.py
+      - name: Sync to Google Sheet
+        env:
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+        run: python live_signals/sync_mrs_watchlist.py

@@ -16,10 +16,17 @@ jobs:
         run: python live_signals/build_weekly_panel.py
       - name: Compute indicators
         run: python live_signals/compute_indicators.py
+      - name: Compute entry signals
+        run: python live_signals/compute_entry_signals.py
       - name: Compute MRS watchlist
         run: python live_signals/compute_mrs_watchlist.py
-      - name: Sync to Google Sheet
+      - name: Sync MRS watchlist to Google Sheet
         env:
           GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
         run: python live_signals/sync_mrs_watchlist.py
+      - name: Sync recent entry signals to Google Sheet
+        env:
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+        run: python live_signals/sync_signals_to_sheet.py

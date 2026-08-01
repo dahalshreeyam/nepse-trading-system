@@ -1,12 +1,24 @@
 """
-Syncs RECENT entry signals (trailing 30 days from the latest available
-data) to the "Signals" tab - not the full historical backtest record,
-which would clutter a sheet meant for live, actionable review.
+Syncs recent entry signals into the Signals tab - matching your actual
+workflow: latest-first, NEVER auto-deletes anything (you manage row
+cleanup manually), only adds genuinely new signals.
 
-Per the original spec's backlog design: the trailing 30-day window means
-a pipeline gap doesn't silently lose a signal - if the pipeline missed a
-few days, the next successful run naturally catches up and re-surfaces
-anything still within the window, correctly sorted latest-first.
+Column order matches the real existing schema exactly:
+    Converted, Symbol, Signal Week, Detected On, Close, MRS, MA30,
+    Volume, 10wk Avg Vol, Logged
+
+Design:
+- Reads all existing (Symbol, Signal Week) pairs already in the sheet -
+  never touches those rows, regardless of Converted/Logged state.
+- New signals get INSERTED at row 2 (right after the header), not
+  appended at the bottom - since Google Sheets carries over the
+  surrounding row's formatting/checkbox validation on insert, this
+  should preserve the checkbox columns correctly.
+- When inserting multiple new signals in one run, processes them
+  OLDEST-of-the-new-batch first, so that after all insertions the very
+  latest signal ends up at the true top - repeatedly inserting at
+  position 2 reverses order otherwise.
+- New rows default Converted=FALSE, Logged=FALSE.
 """
 
 import os
@@ -22,6 +34,9 @@ ENTRY_SIGNALS_FILE = Path("data/signals/entry_signals.csv")
 WEEKLY_INDICATORS_FILE = Path("data/weekly/stocks_indicators.csv")
 BACKLOG_DAYS = 30
 
+EXPECTED_HEADER = ["Converted", "Symbol", "Signal Week", "Detected On",
+                   "Close", "MRS", "MA30", "Volume", "10wk Avg Vol", "Logged"]
+
 
 def run():
     creds_json = os.environ["GOOGLE_CREDENTIALS"]
@@ -31,41 +46,72 @@ def run():
     creds = Credentials.from_service_account_info(creds_dict, scopes=SCOPES)
     client = gspread.authorize(creds)
     sheet = client.open_by_key(sheet_id)
+    ws = sheet.worksheet(TAB_NAME)
 
-    entries = pd.read_csv(ENTRY_SIGNALS_FILE, parse_dates=["breakout_week", "entry_week"])
+    all_values = ws.get_all_values()
+    header = all_values[0] if all_values else EXPECTED_HEADER
 
-    # reference "latest" point = most recent week actually present in our
-    # data, not wall-clock time - keeps this robust regardless of exactly
-    # when the pipeline last ran
-    latest_week = pd.read_csv(WEEKLY_INDICATORS_FILE, parse_dates=["week_start"])["week_start"].max()
+    symbol_idx = header.index("Symbol")
+    week_idx = header.index("Signal Week")
+
+    existing_pairs = set()
+    for row in all_values[1:]:
+        if len(row) > week_idx and row[symbol_idx] and row[week_idx]:
+            existing_pairs.add((row[symbol_idx].strip(), row[week_idx].strip()))
+
+    print(f"Existing Signals rows with data: {len(existing_pairs)}")
+
+    entries = pd.read_csv(ENTRY_SIGNALS_FILE, parse_dates=["breakout_week"])
+    weekly = pd.read_csv(WEEKLY_INDICATORS_FILE, parse_dates=["week_start"])
+    latest_week = weekly["week_start"].max()
     cutoff = latest_week - pd.Timedelta(days=BACKLOG_DAYS)
 
     recent = entries[entries["breakout_week"] >= cutoff].copy()
-    recent = recent.sort_values("breakout_week", ascending=False).reset_index(drop=True)
 
-    for col in ["breakout_week", "entry_week"]:
-        recent[col] = recent[col].dt.strftime("%Y-%m-%d")
+    # pull MA30 (sma30) from the weekly indicators, matched by symbol+week -
+    # entry_signals.csv doesn't carry this column directly
+    sma_lookup = weekly.set_index(["Symbol", "week_start"])["sma30"]
 
-    print(f"Latest available week: {latest_week.date()}")
-    print(f"Backlog cutoff ({BACKLOG_DAYS} days back): {cutoff.date()}")
-    print(f"Total historical signals: {len(entries)}, within trailing window: {len(recent)}")
+    today_str = pd.Timestamp.now().strftime("%Y-%m-%d")
+    new_rows = []
+    for _, r in recent.iterrows():
+        week_str = r["breakout_week"].strftime("%Y-%m-%d")
+        pair = (r["Symbol"], week_str)
+        if pair in existing_pairs:
+            continue
 
-    try:
-        ws = sheet.worksheet(TAB_NAME)
-        ws.clear()
-        print(f"Found existing '{TAB_NAME}' tab, cleared for fresh write.")
-    except gspread.WorksheetNotFound:
-        ws = sheet.add_worksheet(title=TAB_NAME, rows=max(len(recent) + 10, 100), cols=12)
-        print(f"Created new '{TAB_NAME}' tab.")
+        sma30 = sma_lookup.get((r["Symbol"], r["breakout_week"]), "")
 
-    if len(recent) == 0:
-        ws.update([["No signals within the trailing 30-day window."]], "A1")
-        print("No recent signals to write.")
+        new_rows.append({
+            "sort_key": r["breakout_week"],
+            "row": [
+                False,                          # Converted
+                r["Symbol"],
+                week_str,                        # Signal Week
+                today_str,                       # Detected On
+                r["breakout_week_close"],
+                r["mansfield_rs"],
+                sma30 if sma30 != "" else "",
+                r["volume"],
+                r["vol_avg_10wk"],
+                False,                            # Logged
+            ],
+        })
+
+    print(f"New signals to add: {len(new_rows)}")
+
+    if not new_rows:
+        print("Nothing new to insert.")
         return
 
-    values = [list(recent.columns)] + recent.values.tolist()
-    ws.update(values, "A1")
-    print(f"Wrote {len(recent)} rows (+ header) to '{TAB_NAME}'.")
+    # oldest-of-the-new-batch first, so repeated inserts-at-row-2 end
+    # with the most recent one at the very top
+    new_rows.sort(key=lambda x: x["sort_key"])
+
+    for item in new_rows:
+        ws.insert_row(item["row"], index=2, value_input_option="USER_ENTERED")
+
+    print(f"Inserted {len(new_rows)} new row(s) at the top of '{TAB_NAME}'.")
 
 
 if __name__ == "__main__":

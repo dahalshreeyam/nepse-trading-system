@@ -1,0 +1,16 @@
+name: Diagnose Duplicate Rows
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas
+      - name: Run diagnostic
+        run: python live_signals/diagnose_duplicate_rows.py

@@ -1,4 +1,4 @@
-run_time_utc: 2026-08-01T06:42:53.339901+00:00
+run_time_utc: 2026-08-01T07:20:42.170119+00:00
 target_date_npt: 2026-08-01
 attempt: first
 stock_fetch: FAILED

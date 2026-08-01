@@ -90,10 +90,34 @@ def adjust_day(df, day_date, anchors):
     return df
 
 
+def prune_orphaned_adjusted_files():
+    """
+    Deletes any file in ADJUSTED_DIR that doesn't have a corresponding
+    file in RAW_DIR. This matters because apply_adjustment only ever
+    writes/overwrites - it never deletes - so if a raw file is later
+    removed (e.g. by the stale-duplicate cleanup in backfill_historical.py),
+    its adjusted counterpart would otherwise linger forever as an orphaned,
+    stale file that still gets picked up by anything reading this folder.
+    """
+    if not ADJUSTED_DIR.exists():
+        return 0
+    raw_dates = {f.name for f in RAW_DIR.glob("*.csv")}
+    adjusted_files = list(ADJUSTED_DIR.glob("*.csv"))
+    orphaned = [f for f in adjusted_files if f.name not in raw_dates]
+
+    for f in orphaned:
+        f.unlink()
+
+    return len(orphaned)
+
+
 def run():
     ADJUSTED_DIR.mkdir(parents=True, exist_ok=True)
     anchors = load_anchors()
     print(f"Loaded anchors for {len(anchors)} symbol(s).")
+
+    orphaned_count = prune_orphaned_adjusted_files()
+    print(f"Pruned {orphaned_count} orphaned adjusted file(s) with no matching raw file.")
 
     raw_files = sorted(RAW_DIR.glob("*.csv"))
     print(f"Found {len(raw_files)} raw daily files.")

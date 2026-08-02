@@ -35,6 +35,12 @@ jobs:
           GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
         run: python live_signals/sync_trade_journal_live.py
+      - name: Check open positions for exit conditions
+        if: always()
+        env:
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+          SHEET_ID: ${{ secrets.SHEET_ID }}
+        run: python live_signals/check_exit_conditions.py
       - name: Sync pipeline status to Google Sheet
         if: always()
         env:

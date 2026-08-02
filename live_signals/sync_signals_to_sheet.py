@@ -27,6 +27,9 @@ from pathlib import Path
 import pandas as pd
 import gspread
 from google.oauth2.service_account import Credentials
+from datetime import timezone, timedelta
+
+NPT = timezone(timedelta(hours=5, minutes=45))
 
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 TAB_NAME = "Signals"
@@ -72,7 +75,7 @@ def run():
     # entry_signals.csv doesn't carry this column directly
     sma_lookup = weekly.set_index(["Symbol", "week_start"])["sma30"]
 
-    today_str = pd.Timestamp.now().strftime("%Y-%m-%d")
+    today_str = pd.Timestamp.now(tz=NPT).strftime("%Y-%m-%d")
     new_rows = []
     for _, r in recent.iterrows():
         week_str = r["breakout_week"].strftime("%Y-%m-%d")

@@ -1,11 +1,18 @@
 name: Update MRS Crossover Watchlist
 
 on:
-  workflow_dispatch: {}   # manual for now - can fold into the daily pipeline later
+  schedule:
+    - cron: '15 4 * * 6'   # Saturday ~10:00 AM NPT - after Friday's daily
+                            # pipeline has definitely committed that week's
+                            # final trading day, so the just-completed week
+                            # is fully reflected before recomputing
+  workflow_dispatch: {}
 
 jobs:
   update:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,8 +37,14 @@ jobs:
           GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
         run: python live_signals/sync_signals_to_sheet.py
-      - name: Check open positions for exit conditions
-        env:
-          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
-          SHEET_ID: ${{ secrets.SHEET_ID }}
-        run: python live_signals/check_exit_conditions.py
+      - name: Commit computed weekly/signal data
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/weekly/ data/signals/
+          git diff --cached --quiet && echo "Nothing to commit" && exit 0
+          git commit -m "Weekly recompute: $(date -u +%Y-%m-%d)"
+          git fetch origin main
+          git rebase origin/main
+          git push

@@ -1,6 +1,12 @@
 name: Backfill Historical Stock Data
 
 on:
+  schedule:
+    - cron: '30 3 * * 6'   # Saturday ~9:15 AM NPT - safety net, runs before
+                            # the weekly indicator recompute so any gap from
+                            # the preceding week gets healed first. Default
+                            # (no force) is fast - only fills genuinely
+                            # missing dates, skips everything already present.
   workflow_dispatch:
     inputs:
       force_rebackfill:
@@ -23,13 +29,15 @@ jobs:
         env:
           FORCE_REBACKFILL: ${{ github.event.inputs.force_rebackfill }}
         run: python live_signals/backfill_historical.py
+      - name: Apply price adjustment to any newly-filled gaps
+        run: python live_signals/apply_adjustment.py
       - name: Commit backfilled data
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/raw/stocks/
+          git add data/raw/stocks/ data/adjusted/
           git diff --cached --quiet && echo "Nothing to commit" && exit 0
-          git commit -m "Backfill historical stock data"
+          git commit -m "Weekly backfill safety net: $(date -u +%Y-%m-%d)"
           git fetch origin main
           git rebase origin/main
           git push

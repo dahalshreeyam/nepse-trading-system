@@ -28,7 +28,9 @@ SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 TAB_NAME = "Trade Journal"
 ADJUSTED_DIR = Path("data/adjusted/stocks")
 
-NEW_COLUMNS = ["Current Price", "Live P&L %", "Days Held (live)", "Last Updated"]
+NEW_COLUMNS = ["Current Price", "Live P&L %", "Live P&L (Rs)",
+               "Total Invested (Rs)", "Current Value (Rs)",
+               "Days Held (live)", "Last Updated"]
 
 
 def get_latest_close(symbol):
@@ -76,8 +78,18 @@ def run():
     status_idx = headers.index("Status")
     current_price_idx = headers.index("Current Price")
     pnl_idx = headers.index("Live P&L %")
+    pnl_rs_idx = headers.index("Live P&L (Rs)")
+    invested_idx = headers.index("Total Invested (Rs)")
+    value_idx = headers.index("Current Value (Rs)")
     days_idx = headers.index("Days Held (live)")
     updated_idx = headers.index("Last Updated")
+
+    # Quantity is optional - if it hasn't been added to the sheet yet
+    # (or a row simply doesn't have one filled in), the Rs-denominated
+    # fields are silently skipped for that row rather than erroring,
+    # so this script keeps working even before every position has a
+    # quantity recorded.
+    quantity_idx = headers.index("Quantity") if "Quantity" in headers else None
 
     today = date.today()
     updates = []  # list of (row_number, col_number, value)
@@ -115,6 +127,21 @@ def run():
         updates.append((i, pnl_idx + 1, round(pnl_pct, 2)))
         updates.append((i, days_idx + 1, days_held))
         updates.append((i, updated_idx + 1, datetime.now().strftime("%Y-%m-%d %H:%M")))
+
+        if quantity_idx is not None:
+            qty_str = row[quantity_idx].strip() if len(row) > quantity_idx else ""
+            if qty_str:
+                try:
+                    quantity = float(qty_str)
+                    total_invested = quantity * entry_price
+                    current_value = quantity * current_price
+                    live_pnl_rs = current_value - total_invested
+                    updates.append((i, invested_idx + 1, round(total_invested, 2)))
+                    updates.append((i, value_idx + 1, round(current_value, 2)))
+                    updates.append((i, pnl_rs_idx + 1, round(live_pnl_rs, 2)))
+                except ValueError:
+                    pass  # quantity cell has something non-numeric - skip Rs fields for this row
+
         updated += 1
 
     print(f"Checked {checked} OPEN rows, updated {updated}, "

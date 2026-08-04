@@ -81,6 +81,14 @@ def run():
 
     print(f"Checking {len(open_positions)} open position(s): {[p[0] for p in open_positions]}")
 
+    if not WEEKLY_INDICATORS_FILE.exists():
+        print(f"{WEEKLY_INDICATORS_FILE} not found - the weekly workflow "
+              f"hasn't produced/committed it yet. Skipping exit-condition "
+              f"check for today rather than crashing; this will start "
+              f"working once 'Update MRS Crossover Watchlist' has run at "
+              f"least once.")
+        return
+
     weekly = pd.read_csv(WEEKLY_INDICATORS_FILE, parse_dates=["week_start"])
     sma_lookup = weekly.set_index(["Symbol", "week_start"])["sma30"]
 

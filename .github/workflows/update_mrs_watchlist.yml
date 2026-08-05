@@ -2,10 +2,7 @@ name: Update MRS Crossover Watchlist
 
 on:
   schedule:
-    - cron: '15 4 * * 6'   # Saturday ~10:00 AM NPT - after Friday's daily
-                            # pipeline has definitely committed that week's
-                            # final trading day, so the just-completed week
-                            # is fully reflected before recomputing
+    - cron: '15 4 * * 6'   # Saturday ~10:00 AM NPT
   workflow_dispatch: {}
 
 jobs:
@@ -18,7 +15,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install pandas gspread google-auth
+      - run: pip install requests pandas lxml gspread google-auth
+      - name: Backfill any gaps from the past week (safety net)
+        run: python live_signals/backfill_historical.py
+      - name: Apply price adjustment
+        run: python live_signals/apply_adjustment.py
       - name: Build weekly panels
         run: python live_signals/build_weekly_panel.py
       - name: Compute indicators
@@ -37,14 +38,14 @@ jobs:
           GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
           SHEET_ID: ${{ secrets.SHEET_ID }}
         run: python live_signals/sync_signals_to_sheet.py
-      - name: Commit computed weekly/signal data
+      - name: Commit all computed data
         if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/weekly/ data/signals/
+          git add data/raw/stocks/ data/adjusted/ data/weekly/ data/signals/
           git diff --cached --quiet && echo "Nothing to commit" && exit 0
-          git commit -m "Weekly recompute: $(date -u +%Y-%m-%d)"
+          git commit -m "Weekly recompute (incl. gap backfill): $(date -u +%Y-%m-%d)"
           git fetch origin main
           git rebase origin/main
           git push

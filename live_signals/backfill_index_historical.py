@@ -15,12 +15,37 @@ already correctly collected.
 from pathlib import Path
 import pandas as pd
 
-NEPSEALPHA_SOURCE = Path("reference_data/nepsealpha_export_price_NEPSE_2024-06-01_2026-07-26_adjusted.csv")
+REFERENCE_DIR = Path("reference_data")
+
+
+def find_source_file():
+    """
+    Finds any nepsealpha export CSV in reference_data/, rather than
+    requiring an exact hardcoded filename - re-exports for filling a
+    gap will have a different date range baked into their filename
+    each time, so matching by pattern avoids needing to rename the
+    file to some fixed name before every run.
+    """
+    matches = sorted(REFERENCE_DIR.glob("nepsealpha_export_price_NEPSE_*.csv"))
+    if not matches:
+        raise FileNotFoundError(
+            f"No nepsealpha export file found in {REFERENCE_DIR}/ - "
+            f"expected a filename starting with 'nepsealpha_export_price_NEPSE_'."
+        )
+    if len(matches) > 1:
+        print(f"Warning: found {len(matches)} matching files, using the most "
+              f"recently modified one: {max(matches, key=lambda f: f.stat().st_mtime).name}")
+        return max(matches, key=lambda f: f.stat().st_mtime)
+    return matches[0]
+
+
 INDEX_FILE = Path("data/raw/nepse_index.csv")
 
 
 def run():
-    src = pd.read_csv(NEPSEALPHA_SOURCE)
+    source_file = find_source_file()
+    print(f"Using source file: {source_file.name}")
+    src = pd.read_csv(source_file)
     src.columns = [c.strip() for c in src.columns]
     src["Date"] = pd.to_datetime(src["Date"]).dt.date
     src = src.sort_values("Date").reset_index(drop=True)

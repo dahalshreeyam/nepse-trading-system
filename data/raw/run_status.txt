@@ -1,6 +1,6 @@
-run_time_utc: 2026-08-07T17:47:36.410528+00:00
-target_date_npt: 2026-08-07
-attempt: final
-stock_fetch: OK
+run_time_utc: 2026-08-08T13:13:37.190688+00:00
+target_date_npt: 2026-08-08
+attempt: first
+stock_fetch: FAILED
 index_fetch: OK
-overall: OK
+overall: pending (will retry at 6:45 PM)

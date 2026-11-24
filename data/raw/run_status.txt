@@ -1,6 +1,6 @@
-run_time_utc: 2026-11-24T03:09:21.131593+00:00
-target_date_npt: 2026-11-23
-attempt: final
+run_time_utc: 2026-11-24T22:29:02.147465+00:00
+target_date_npt: 2026-11-24
+attempt: first
 stock_fetch: OK
 index_fetch: OK
 overall: OK

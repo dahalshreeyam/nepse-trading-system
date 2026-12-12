@@ -1,0 +1,39 @@
+name: One-time cleanup of the old signal system
+
+# Manual only. Removes the files of the old entry-signal system. Everything stays
+# in the git history, so nothing is lost permanently.
+# After it succeeds you can delete this file too.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type DELETE to confirm'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    if: ${{ github.event.inputs.confirm == 'DELETE' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Remove old files
+        run: |
+          git rm -r -q --ignore-unmatch \
+            live_signals scripts reference_data \
+            data/raw data/adjusted data/weekly data/signals \
+            data/open_positions.csv data/nepse_daily_panel.csv data/nepse_index.csv \
+            config/anchor_prices.csv config/corporate_action_history.csv \
+            config/instrument_classification.csv \
+            gitignore
+          git status --short | head -20
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --cached --quiet; then echo "Nothing to remove."; else
+            git commit -m "Remove old entry-signal system files"
+            git push
+          fi

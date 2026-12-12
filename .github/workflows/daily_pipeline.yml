@@ -1,60 +1,50 @@
-name: Daily NEPSE Data Pull
+name: Daily exit-alert pipeline
 
+# Two runs per day (UTC). 12:15 UTC = 6:00 PM Nepal, 17:00 UTC = 10:45 PM Nepal.
+# GitHub can start scheduled jobs late; the script catches up on any missed days.
 on:
   schedule:
-    - cron: '15 12 * * *'   # ~6:00 PM NPT - first attempt
-    - cron: '0 17 * * *'    # ~10:45 PM NPT - final attempt (alerts if still failing)
+    - cron: '15 12 * * *'
+    - cron: '0 17 * * *'
   workflow_dispatch:
-    inputs:
-      final_attempt:
-        description: 'Treat this manual run as the final attempt (alerts on failure)?'
-        type: boolean
-        default: false
+
+concurrency:
+  group: daily-pipeline
+  cancel-in-progress: false
+
+permissions:
+  contents: write
 
 jobs:
-  pull:
+  run:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    timeout-minutes: 15
+    env:
+      FINAL_ATTEMPT: ${{ github.event.schedule == '0 17 * * *' }}
+      GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+      SHEET_ID: ${{ secrets.SHEET_ID }}
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install requests pandas lxml gspread google-auth
-      - name: Run daily pull
-        env:
-          FINAL_ATTEMPT: ${{ github.event.schedule == '0 17 * * *' || github.event.inputs.final_attempt == 'true' }}
-        run: python live_signals/combine_daily.py
-      - name: Apply price adjustment
-        if: always()
-        run: python live_signals/apply_adjustment.py
-      - name: Update Trade Journal live prices
-        if: always()
-        env:
-          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
-          SHEET_ID: ${{ secrets.SHEET_ID }}
-        run: python live_signals/sync_trade_journal_live.py
-      - name: Check open positions for exit conditions
-        if: always()
-        env:
-          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
-          SHEET_ID: ${{ secrets.SHEET_ID }}
-        run: python live_signals/check_exit_conditions.py
-      - name: Sync pipeline status to Google Sheet
-        if: always()
-        env:
-          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
-          SHEET_ID: ${{ secrets.SHEET_ID }}
-        run: python live_signals/sync_pipeline_status.py
-      - name: Commit fetched data
-        if: always()
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Fetch prices, check exit levels, update the Sheet
+        run: python -m nepse_alerts.run_daily
+
+      - name: Save latest prices
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/raw/ data/adjusted/
-          git diff --cached --quiet && echo "Nothing to commit" && exit 0
-          git commit -m "Daily data pull: $(date -u +%Y-%m-%d)"
-          git fetch origin main
-          git rebase origin/main
-          git push
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/last_prices.csv
+          if git diff --cached --quiet; then
+            echo "No price changes to commit."
+          else
+            git commit -m "Prices: $(date -u +%Y-%m-%d)"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push
+          fi

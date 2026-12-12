@@ -1,14 +1,28 @@
-# NEPSE Weinstein Trading System
+# NEPSE exit alerts
 
-Automated screening system implementing the Weinstein Stage Analysis retrace strategy for NEPSE.
+Tells you when a stock you hold opens or closes at or below an exit level **you** set.
+It does not generate entry signals and does not adjust prices.
 
-## Structure
+## How it works
+1. **GitHub Actions** (`.github/workflows/daily_pipeline.yml`) runs twice a day after the market closes.
+   It downloads the day's NEPSE prices (unadjusted), fills in any days it missed, and keeps the latest
+   traded row per symbol in `data/last_prices.csv`.
+2. It reads **Live Positions** from your Google Sheet, compares the open and close with your **Exit Level**,
+   and writes new rows to the **Alerts** tab. It also writes the **Prices** and **Status** tabs.
+3. **Apps Script** (`apps_script/Code.gs`, `Setup.gs`) emails each new alert within ~15 minutes and gives you
+   the menu to log sales, ignore alerts and remove stocks. All P/L maths lives in sheet formulas using the
+   editable **Settings** tab (commission slabs, SEBON, DP, CGT).
 
-- `data/nepse_daily_panel.csv` — Daily OHLCV for all 512 tracked NEPSE instruments (Mar 2024–present), cleaned of duplicate non-trading-day rows, with bonus/rights-adjusted prices spliced in for 61 confirmed corporate-action stocks.
-- `data/nepse_index.csv` — Daily NEPSE Index OHLC (2021–present), used for Mansfield RS calculation.
-- `config/instrument_classification.csv` — Every symbol categorized as `ordinary_equity`, `debenture`, `preference_or_promoter`, `mutual_fund`, or `excluded_uncertain`. Only `ordinary_equity` (291 symbols) is used for signal generation. Edit this file directly to reclassify a symbol.
-- `config/corporate_action_history.csv` — Log of stocks already corrected for bonus/rights adjustments, so future automated checks know these are already handled.
+## Sheet tabs
+Live Positions (you edit columns A-G) | Alerts | Completed Trades | Summary | Settings | Prices | Status |
+System Alerts | Exit Level Log | Archive
 
-## Status
+## Privacy
+Positions and exit levels live only in the Google Sheet. The job's logs print counts, never symbols,
+quantities or levels, because Actions logs are public on a public repository.
 
-Phase 1 (data foundation) complete as of this commit. Phase 2 (daily ingestion automation) in progress.
+## Maintenance
+* NEPSE holidays: list dates in `config/holidays.csv` (`date,note`) to silence "no data" notices.
+* Tests: `pip install pytest openpyxl && python -m pytest tests` and `node tests/test_gs.js`.
+  `python tests/formula_check.py` recalculates the sheet formulas in LibreOffice and compares them with the script.
+* Secrets (Settings > Secrets > Actions): `GOOGLE_CREDENTIALS`, `SHEET_ID`.
